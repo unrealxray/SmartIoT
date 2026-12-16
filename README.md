@@ -1,6 +1,7 @@
 # SmartIoT
 
-Intelligent IoT Device Management Platform (`智能物联网设备管理平台`) — Group 39 course project for *Practice for Software Design and Development (2026)*.
+Intelligent IoT Device Management Platform (`智能物联网设备管理平台`) 
+Group #39 course project for *Practice for Software Design and Development (2026)*. NEU
 
 ## Structure
 
