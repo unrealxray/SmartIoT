@@ -6,6 +6,7 @@
   - `FR-04`: **Online / Offline Status**. When a device connects via MQTT, its status changes to `ONLINE`. When it disconnects or times out, status changes to `OFFLINE` and `last_seen_at` is saved.
   - `FR-05`: **Device Shadow**. Platform saves the latest values sent by a device so users can still view the last reading even when the device is offline.
   - `FR-06`: **Send Commands & Receive ACK**. Operator sends a JSON command (like `{"fan": "ON"}`) to an online device. Status starts as `PENDING`, becomes `ACKED` after device replies, or `TIMEOUT` if no reply arrives.
+  - **Disable / Enable Device** (Should): Admin can disable a device so it cannot connect or send data until it is enabled again.
 
   
 ## 2. Data Collection & Storage
@@ -22,9 +23,11 @@
 **Main Dashboard (`ECharts`)** — Home page shows total/online/offline device counts, active alarms, and recent telemetry charts.
 **Auto Linkage & Notice **. When an alarm fires, system can automatically send a command to a device (e.g. turn on fan) or show a platform notice.
 **Alarm List & Handling** . Users see active alarms (`ACTIVE`, `ACKED`, `RESOLVED`) and Operators can acknowledge or resolve them with a short note.
+- **Silent Debounce Window** : After an alarm triggers, repeat alerts for the same device and rule are muted for a configured number of seconds.
 ## 4. System & Security
 **User Login & Logout**. Users log in with username + password and get a JWT token. Wrong password returns HTTP `401`.
 **Role Permissions (RBAC)**.Backend checks user role (`ADMIN`, `OPERATOR`, `VIEWER`). If a `VIEWER` tries to call a create/delete API, backend returns `403 Forbidden`.
 **Group Isolation **. Non-admin users only see devices in their assigned groups.
 **Hide Secrets in Logs **. Passwords, `deviceSecret`, and tokens must be masked (`***`) in logs and API lists.
 **Standard API Response**. Every API returns the same JSON shape `{ code, message, data, timestamp }`.
+- **User Management** (Should): Admin can create user accounts, assign roles/groups, and reset passwords.
