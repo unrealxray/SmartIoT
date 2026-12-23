@@ -1,0 +1,18 @@
+[
+  {
+    "testCase": "Normal telemetry",
+    "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505600000,\"temp\":24.5,\"humidity\":45.0}"
+  },
+  {
+    "testCase": "Duplicate telemetry",
+    "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505600000,\"temp\":24.5,\"humidity\":45.0}"
+  },
+  {
+    "testCase": "Broken JSON",
+    "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505600000,\"temp\":24.5,\"humidity\":45.0"
+  },
+  {
+    "testCase": "High temperature",
+    "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505660000,\"temp\":35.8,\"humidity\":42.0}"
+  }
+]
