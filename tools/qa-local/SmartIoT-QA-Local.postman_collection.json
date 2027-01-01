@@ -1,0 +1,109 @@
+{
+  "info": {
+    "name": "SmartIoT QA - Local Simulator",
+    "description": "Local-only collection for the MQTTX/Postman QA scenarios. This collection targets 127.0.0.1 and produces simulation evidence only.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:18080" },
+    { "key": "localAdminToken", "value": "local-qa-only" },
+    { "key": "access_token", "value": "" },
+    { "key": "viewer_token", "value": "" },
+    { "key": "command_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/health" }
+    },
+    {
+      "name": "Reset local test state",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "x-local-admin", "value": "{{localAdminToken}}" }],
+        "url": "{{baseUrl}}/api/test/reset"
+      }
+    },
+    {
+      "name": "Login operator",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.environment.set('access_token', pm.response.json().data.accessToken);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"username\": \"operator\",\n  \"password\": \"operator-local\"\n}" },
+        "url": "{{baseUrl}}/api/auth/token"
+      }
+    },
+    {
+      "name": "Login viewer",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.environment.set('viewer_token', pm.response.json().data.accessToken);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"username\": \"viewer\",\n  \"password\": \"viewer-local\"\n}" },
+        "url": "{{baseUrl}}/api/auth/token"
+      }
+    },
+    {
+      "name": "VIEWER -> 403 create alarm rule",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{viewer_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"field\": \"temp\",\n  \"operator\": \"GTE\",\n  \"threshold\": 30,\n  \"consecutiveCountN\": 3,\n  \"quietPeriodSeconds\": 300\n}" },
+        "url": "{{baseUrl}}/api/alarm-rules"
+      }
+    },
+    {
+      "name": "Create alarm rule as operator",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{access_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"field\": \"temp\",\n  \"operator\": \"GTE\",\n  \"threshold\": 30,\n  \"consecutiveCountN\": 3,\n  \"quietPeriodSeconds\": 300\n}" },
+        "url": "{{baseUrl}}/api/alarm-rules"
+      }
+    },
+    {
+      "name": "Telemetry summary",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+        "url": "{{baseUrl}}/api/telemetry/summary"
+      }
+    },
+    {
+      "name": "Create command without ACK",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.environment.set('command_id', pm.response.json().data.id);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{access_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"deviceId\": \"dev-001\",\n  \"command\": \"RESTART\"\n}" },
+        "url": "{{baseUrl}}/api/commands"
+      }
+    },
+    {
+      "name": "Command status - run after 3 seconds",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+        "url": "{{baseUrl}}/api/commands/{{command_id}}"
+      }
+    },
+    {
+      "name": "Metrics summary",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+        "url": "{{baseUrl}}/api/metrics"
+      }
+    }
+  ]
+}

@@ -102,3 +102,9 @@ The following is a synthetic walkthrough for demonstration with classmates. It i
 | Alarm precision | 100% | All three alarm fixtures matched their expected decisions |
 
 These values must be replaced with live measurements before the branch is used for a real QA report or pull request approval.
+
+## Local-only simulator
+
+For a reproducible private run, start [`tools/qa-local/server.js`](../../tools/qa-local/server.js). It binds only to `127.0.0.1`, provides an MQTT broker at `mqtt://127.0.0.1:18883`, and provides an HTTP API at `http://127.0.0.1:18080`. Import [`tools/qa-local/SmartIoT-QA-Local.postman_collection.json`](../../tools/qa-local/SmartIoT-QA-Local.postman_collection.json) into Postman.
+
+The simulator is a test double for this repository's missing backend capabilities. Its generated report is stored in [`local-simulation-report.json`](local-simulation-report.json) and is explicitly labelled `LOCAL SIMULATION ONLY`; it is not live SmartIoT evidence.

@@ -1,0 +1,37 @@
+{
+  "label": "LOCAL SIMULATION ONLY",
+  "environment": {
+    "httpUrl": "http://127.0.0.1:18080",
+    "mqttUrl": "mqtt://127.0.0.1:18883",
+    "serverBinding": "127.0.0.1 only"
+  },
+  "cases": {
+    "wrongDeviceSecretRejected": true,
+    "viewer403": true,
+    "operatorAlarmRuleCreated": true,
+    "TC-ALARM-001": { "expectedAlarmCount": 0, "actualAlarmCount": 0, "result": "PASS" },
+    "TC-ALARM-002": { "expectedAlarmCount": 1, "actualAlarmCount": 1, "result": "PASS" },
+    "TC-ALARM-003": { "expectedAlarmCount": 1, "actualAlarmCount": 1, "result": "PASS" },
+    "commandTimeout": true
+  },
+  "metrics": {
+    "access": {
+      "validAcceptedPercent": 100,
+      "invalidSecretRejectedPercent": 100,
+      "validAttempts": 1,
+      "validAccepted": 1,
+      "invalidSecretAttempts": 1,
+      "invalidSecretRejected": 1
+    },
+    "deduplicationEffectivenessPercent": 100,
+    "duplicateDeliveries": 1,
+    "duplicatesSuppressed": 1,
+    "alarmPrecisionPercent": 100,
+    "alarmDecisionsMatched": 3,
+    "alarmDecisionsTotal": 3
+  },
+  "limitations": [
+    "This report is generated against the local test double, not the production SmartIoT backend.",
+    "It must not replace live MQTTX/Postman evidence when the real server and broker become available."
+  ]
+}
