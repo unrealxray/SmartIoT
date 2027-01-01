@@ -76,3 +76,29 @@ Save screenshots under `docs/testing/screenshots/` using these names:
 | `06-metrics-summary.png` | Final three-metric summary |
 
 No screenshots are included yet because the required MQTT broker and application endpoints are not running in the current environment.
+
+## Practice-only simulated run
+
+The following is a synthetic walkthrough for demonstration with classmates. It is not evidence from a running SmartIoT server. The mock screenshots under `docs/testing/screenshots/mock/` are marked `SIMULATION ONLY` for the same reason.
+
+| ID | Simulated actual | Simulated result |
+|---|---|---|
+| TC-MQTT-001 | One valid telemetry row accepted; alarm count unchanged. | SIMULATED PASS |
+| TC-MQTT-002 | Two QoS 1 deliveries produced one stored row; one duplicate suppressed. | SIMULATED PASS |
+| TC-MQTT-003 | Broken JSON rejected; health check remained `200 OK`. | SIMULATED PASS |
+| TC-ALARM-001 | One breach below `N=3` produced zero alarms. | SIMULATED PASS |
+| TC-ALARM-002 | Third consecutive breach created exactly one alarm. | SIMULATED PASS |
+| TC-ALARM-003 | Repeated breach inside `300s` silence window produced no extra alarm. | SIMULATED PASS |
+| TC-AUTH-001 | Wrong `deviceSecret` rejected; no telemetry row accepted. | SIMULATED PASS |
+| TC-RBAC-001 | VIEWER create-rule request returned HTTP `403 Forbidden`. | SIMULATED PASS |
+| TC-CMD-001 | Command changed from `PENDING` to `TIMEOUT` without an ACK. | SIMULATED PASS |
+
+### Simulated metrics
+
+| Metric | Simulated value | Interpretation |
+|---|---:|---|
+| Access acceptance/rejection | 100% valid accepted / 100% invalid-secret rejected | Synthetic values only |
+| Deduplication effectiveness | 100% | One duplicate delivery suppressed in the fixture |
+| Alarm precision | 100% | All three alarm fixtures matched their expected decisions |
+
+These values must be replaced with live measurements before the branch is used for a real QA report or pull request approval.

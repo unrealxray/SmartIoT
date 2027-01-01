@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700">
+  <rect width="1200" height="700" fill="#f5f7fb"/>
+  <rect width="1200" height="86" fill="#ff6c37"/>
+  <text x="42" y="42" fill="#ffffff" font-family="Arial" font-size="28" font-weight="700">Postman — command timeout</text>
+  <text x="42" y="70" fill="#fff3e0" font-family="Arial" font-size="18" font-weight="700">SIMULATION ONLY — NOT A REAL TEST RESULT</text>
+  <rect x="40" y="124" width="1120" height="90" rx="8" fill="#ffffff" stroke="#cfd8dc"/>
+  <text x="64" y="160" font-family="Consolas, monospace" font-size="18" fill="#37474f">POST /api/devices/dev-001/commands</text>
+  <text x="64" y="192" font-family="Consolas, monospace" font-size="17" fill="#37474f">Body: {"fan":"ON"}   ACK: not received</text>
+  <rect x="40" y="244" width="1120" height="190" rx="8" fill="#263238"/>
+  <text x="64" y="286" font-family="Consolas, monospace" font-size="18" fill="#80cbc4">t+0s   status=PENDING</text>
+  <text x="64" y="332" font-family="Consolas, monospace" font-size="18" fill="#80cbc4">t+30s  status=TIMEOUT</text>
+  <text x="64" y="382" font-family="Consolas, monospace" font-size="17" fill="#ffffff">response: {"commandId":"cmd-001","status":"TIMEOUT"}</text>
+  <rect x="40" y="470" width="1120" height="90" rx="8" fill="#e8f5e9" stroke="#66bb6a"/>
+  <text x="64" y="512" font-family="Arial" font-size="25" font-weight="700" fill="#2e7d32">SIMULATED PASS — TC-CMD-001</text>
+  <text x="40" y="640" font-family="Arial" font-size="18" fill="#c62828" font-weight="700">Synthetic UI for practice only. Replace with a real Postman screenshot.</text>
+</svg>

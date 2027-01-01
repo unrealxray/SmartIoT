@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700">
+  <rect width="1200" height="700" fill="#f5f7fb"/>
+  <rect width="1200" height="86" fill="#263238"/>
+  <text x="42" y="42" fill="#ffffff" font-family="Arial" font-size="28" font-weight="700">MQTTX — Alarm sequence</text>
+  <text x="42" y="70" fill="#ffcc80" font-family="Arial" font-size="18" font-weight="700">SIMULATION ONLY — NOT A REAL TEST RESULT</text>
+  <rect x="40" y="124" width="1120" height="260" rx="8" fill="#ffffff" stroke="#cfd8dc"/>
+  <text x="64" y="162" font-family="Arial" font-size="18" fill="#455a64">Rule: temp GTE 30.0 · N=3 · silence window=300s</text>
+  <text x="64" y="210" font-family="Consolas, monospace" font-size="17" fill="#37474f">1. temp=35.8 → breach 1/3 → no alarm</text>
+  <text x="64" y="250" font-family="Consolas, monospace" font-size="17" fill="#37474f">2. temp=36.2 → breach 2/3 → no alarm</text>
+  <text x="64" y="290" font-family="Consolas, monospace" font-size="17" fill="#37474f">3. temp=35.9 → breach 3/3 → alarm created</text>
+  <text x="64" y="330" font-family="Consolas, monospace" font-size="17" fill="#37474f">repeat inside 300s → muted → alarm count remains 1</text>
+  <rect x="40" y="418" width="1120" height="112" rx="8" fill="#e8f5e9" stroke="#66bb6a"/>
+  <text x="64" y="460" font-family="Arial" font-size="25" font-weight="700" fill="#2e7d32">SIMULATED PASS</text>
+  <text x="64" y="498" font-family="Arial" font-size="18" fill="#33691e">Fixtures: TC-ALARM-001, TC-ALARM-002, TC-ALARM-003</text>
+  <text x="40" y="640" font-family="Arial" font-size="18" fill="#c62828" font-weight="700">Synthetic UI for practice only. Replace with real MQTTX and alarm evidence.</text>
+</svg>
