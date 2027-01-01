@@ -43,7 +43,7 @@
   },
   {
     "testCaseId": "TC-ALARM-001",
-    "testCase": "One threshold spike below N",
+    "testCase": "One threshold spike below N consecutive breaches",
     "topic": "iot/prod-001/key-001/telemetry",
     "qos": 1,
     "alarmRule": {
@@ -65,7 +65,7 @@
   },
   {
     "testCaseId": "TC-ALARM-002",
-    "testCase": "Three consecutive readings at or above N threshold",
+    "testCase": "Three consecutive threshold spikes at or above N",
     "topic": "iot/prod-001/key-001/telemetry",
     "qos": 1,
     "alarmRule": {
