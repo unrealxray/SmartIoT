@@ -1,17 +1,16 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import * as echarts from 'echarts'
-import request, { USE_MOCK } from '../api/request'
+import request, { USE_MOCK, isOkCode } from '../api/request'
 
-// Summary card counts (HLD: GET /api/dashboard/summary)
+// Summary card counts (HLD Table 11: GET /api/dashboard/summary)
 const summary = ref({
-  totalDevices: 0,
-  onlineDevices: 0,
-  offlineDevices: 0,
-  activeAlarms: 0,
+  deviceCount: 0,
+  onlineCount: 0,
+  offlineCount: 0,
+  activeAlarmCount: 0,
 })
 
-// Device selector for the telemetry chart
 const selectedDevice = ref('dev-001')
 const deviceOptions = [
   { id: 'dev-001', label: 'Temp-Sensor-01 (Lab-A)' },
@@ -19,7 +18,6 @@ const deviceOptions = [
   { id: 'dev-003', label: 'Hum-Sensor-01 (Lab-B)' },
 ]
 
-// Mock telemetry data per device
 const MOCK_TELEMETRY = {
   'dev-001': {
     times: ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00'],
@@ -41,23 +39,28 @@ const MOCK_TELEMETRY = {
   },
 }
 
-// DOM element reference for ECharts container
 const chartRef = ref(null)
 let chart = null
 
 async function loadSummary() {
   if (USE_MOCK) {
     summary.value = {
-      totalDevices: 24,
-      onlineDevices: 20,
-      offlineDevices: 4,
-      activeAlarms: 2,
+      deviceCount: 24,
+      onlineCount: 20,
+      offlineCount: 4,
+      activeAlarmCount: 2,
     }
     return
   }
   const res = await request.get('/dashboard/summary')
-  if (res.code === 200) {
-    summary.value = res.data
+  if (isOkCode(res.code)) {
+    summary.value = {
+      deviceCount: res.data.deviceCount,
+      onlineCount: res.data.onlineCount,
+      offlineCount:
+        res.data.offlineCount ?? res.data.deviceCount - res.data.onlineCount,
+      activeAlarmCount: res.data.activeAlarmCount,
+    }
   }
 }
 
@@ -68,8 +71,14 @@ async function loadChart() {
     const res = await request.get(
       `/devices/${selectedDevice.value}/telemetry?range=24h&agg=avg`
     )
-    if (res.code === 200) {
-      seriesData = res.data
+    if (isOkCode(res.code)) {
+      const items = res.data.items || []
+      seriesData = {
+        times: items.map((p) => p.ts),
+        values: items.map((p) => p.temp),
+        unit: '°C',
+        name: 'Temperature',
+      }
     }
   }
 
@@ -95,7 +104,6 @@ function handleResize() {
 }
 
 onMounted(() => {
-  // Initialize ECharts only after the DOM div is mounted
   chart = echarts.init(chartRef.value)
   loadSummary()
   loadChart()
@@ -115,28 +123,28 @@ onBeforeUnmount(() => {
       <el-col :span="6">
         <el-card shadow="hover">
           <div class="card-label">Total Devices</div>
-          <div class="card-value">{{ summary.totalDevices }}</div>
+          <div class="card-value">{{ summary.deviceCount }}</div>
         </el-card>
       </el-col>
 
       <el-col :span="6">
         <el-card shadow="hover">
           <div class="card-label">Online</div>
-          <div class="card-value online">{{ summary.onlineDevices }}</div>
+          <div class="card-value online">{{ summary.onlineCount }}</div>
         </el-card>
       </el-col>
 
       <el-col :span="6">
         <el-card shadow="hover">
           <div class="card-label">Offline</div>
-          <div class="card-value offline">{{ summary.offlineDevices }}</div>
+          <div class="card-value offline">{{ summary.offlineCount }}</div>
         </el-card>
       </el-col>
 
       <el-col :span="6">
         <el-card shadow="hover">
           <div class="card-label">Active Alarms</div>
-          <div class="card-value alarm">{{ summary.activeAlarms }}</div>
+          <div class="card-value alarm">{{ summary.activeAlarmCount }}</div>
         </el-card>
       </el-col>
     </el-row>
@@ -177,15 +185,9 @@ onBeforeUnmount(() => {
   font-weight: bold;
   color: #303133;
 }
-.online {
-  color: #67c23a;
-}
-.offline {
-  color: #909399;
-}
-.alarm {
-  color: #f56c6c;
-}
+.online { color: #67c23a; }
+.offline { color: #909399; }
+.alarm { color: #f56c6c; }
 .chart-header {
   display: flex;
   align-items: center;

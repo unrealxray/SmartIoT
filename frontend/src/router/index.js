@@ -25,4 +25,11 @@ const router = createRouter({
     routes,
 })
 
+router.beforeEach((to) => {
+  const token = localStorage.getItem('token')
+  if (to.path !== '/login' && !token) {
+    return '/login'
+  }
+})
+
 export default router

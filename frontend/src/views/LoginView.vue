@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import request, { USE_MOCK } from '../api/request'
+import request, { USE_MOCK, isOkCode } from '../api/request'
 
 const router = useRouter()
 
@@ -14,9 +14,9 @@ const loading = ref(false)
 
 // Demo users for mock mode (matches SRS roles)
 const MOCK_USERS = {
-  meret: { pass: 'fascot632809', role: 'Admin' },
-  akmuhammet: { pass: 'AKM_87.com', role: 'Operator' },
-  viewer: { pass: '123456', role: 'Viewer' },
+  admin: { pass: '123456', role: 'ADMIN' },
+  operator: { pass: '123456', role: 'OPERATOR' },
+  viewer: { pass: '123456', role: 'VIEWER' },
 }
 
 async function handleLogin() {
@@ -44,7 +44,7 @@ async function handleLogin() {
         username: username.value,
         password: password.value,
       })
-      if (res.code !== 200) {
+      if (!isOkCode(res.code)) {
         errorMsg.value = res.message || 'Login failed'
         return
       }

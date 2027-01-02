@@ -2,18 +2,16 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as echarts from 'echarts'
-import request, { USE_MOCK } from '../api/request'
+import request, { USE_MOCK, isOkCode } from '../api/request'
 
-// Check role from login (Viewer is read-only)
-const role = localStorage.getItem('role') || 'Admin'
-const canEdit = computed(() => role === 'Admin' || role === 'Operator')
+// Check role from login (VIEWER is read-only)
+const role = localStorage.getItem('role') || 'ADMIN'
+const canEdit = computed(() => role === 'ADMIN' || role === 'OPERATOR')
 
-// Filter controls
 const searchText = ref('')
 const filterGroup = ref('ALL')
 const filterStatus = ref('ALL')
 
-// Mock device list (matches HLD M02 & M03)
 const devices = ref([
   {
     id: 'dev-001',
@@ -45,17 +43,15 @@ const devices = ref([
 ])
 
 const selectedDevice = ref(devices.value[0])
-const commandText = ref('reboot')
+const commandText = ref('{"fan": "ON"}')
 
-// Add device dialog state
+// Add device dialog state (HLD Table 7: productId, groupId, deviceName)
 const showAddDialog = ref(false)
-const newDevice = ref({ name: '', deviceKey: '', group: 'Lab-A' })
+const newDevice = ref({ productId: 1, groupId: 1, deviceName: '' })
 
-// Chart reference
 const historyChartRef = ref(null)
 let historyChart = null
 
-// Auto-filtered list for table
 const filteredDevices = computed(() => {
   return devices.value.filter((d) => {
     const matchName = d.name.toLowerCase().includes(searchText.value.toLowerCase())
@@ -68,7 +64,7 @@ const filteredDevices = computed(() => {
 async function loadDevices() {
   if (USE_MOCK) return
   const res = await request.get('/devices')
-  if (res.code === 200) {
+  if (isOkCode(res.code)) {
     devices.value = res.data
     if (devices.value.length > 0) selectDevice(devices.value[0])
   }
@@ -79,12 +75,16 @@ async function selectDevice(row) {
 
   if (!USE_MOCK) {
     const shadowRes = await request.get(`/devices/${row.id}/shadow`)
-    if (shadowRes.code === 200) {
+    if (isOkCode(shadowRes.code)) {
       selectedDevice.value.shadow = shadowRes.data
     }
     const telRes = await request.get(`/devices/${row.id}/telemetry?range=24h&agg=avg`)
-    if (telRes.code === 200) {
-      selectedDevice.value.history = telRes.data
+    if (isOkCode(telRes.code)) {
+      const items = telRes.data.items || []
+      selectedDevice.value.history = {
+        times: items.map((p) => p.ts),
+        values: items.map((p) => p.temp),
+      }
     }
   }
 
@@ -106,7 +106,7 @@ function updateHistoryChart() {
 // Confirmation pop-up before sending remote command (NF-USA-01)
 async function handleSendCommand() {
   if (!commandText.value.trim()) {
-    ElMessage.warning('Please enter a command')
+    ElMessage.warning('Please enter a command JSON')
     return
   }
 
@@ -121,37 +121,52 @@ async function handleSendCommand() {
   }
 
   if (!USE_MOCK) {
+    let payloadObj
+    try {
+      payloadObj = JSON.parse(commandText.value)
+    } catch {
+      payloadObj = { command: commandText.value }
+    }
     const res = await request.post(`/devices/${selectedDevice.value.id}/commands`, {
-      command: commandText.value,
+      payload: payloadObj,
     })
-    if (res.code !== 200) return
+    if (!isOkCode(res.code)) return
   }
 
-  ElMessage.success(`Command "${commandText.value}" sent (ACK pending)`)
+  ElMessage.success(`Command sent to ${selectedDevice.value.name} (PENDING)`)
 }
 
 async function handleAddDevice() {
-  if (!newDevice.value.name || !newDevice.value.deviceKey) {
-    ElMessage.warning('Please fill in device name and deviceKey')
+  if (!newDevice.value.deviceName.trim()) {
+    ElMessage.warning('Please enter a device name')
     return
   }
 
   if (!USE_MOCK) {
     const res = await request.post('/devices', newDevice.value)
-    if (res.code !== 200) return
+    if (!isOkCode(res.code)) return
+    devices.value.push({
+      id: res.data.id,
+      name: newDevice.value.deviceName,
+      deviceKey: res.data.deviceKey,
+      group: `Group-${newDevice.value.groupId}`,
+      status: res.data.status || 'OFFLINE',
+      shadow: { temp: '--', humidity: '--', lastSeen: 'Never' },
+      history: { times: ['08:00', '10:00'], values: [0, 0] },
+    })
+  } else {
+    devices.value.push({
+      id: 'dev-' + Date.now(),
+      name: newDevice.value.deviceName,
+      deviceKey: 'KEY-NEW-' + Math.floor(Math.random() * 1000),
+      group: newDevice.value.groupId === 1 ? 'Lab-A' : 'Lab-B',
+      status: 'OFFLINE',
+      shadow: { temp: '--', humidity: '--', lastSeen: 'Never' },
+      history: { times: ['08:00', '10:00'], values: [0, 0] },
+    })
   }
 
-  devices.value.push({
-    id: 'dev-' + Date.now(),
-    name: newDevice.value.name,
-    deviceKey: newDevice.value.deviceKey,
-    group: newDevice.value.group,
-    status: 'OFFLINE',
-    shadow: { temp: '--', humidity: '--', lastSeen: 'Never' },
-    history: { times: ['08:00', '10:00'], values: [0, 0] },
-  })
-
-  newDevice.value = { name: '', deviceKey: '', group: 'Lab-A' }
+  newDevice.value = { productId: 1, groupId: 1, deviceName: '' }
   showAddDialog.value = false
   ElMessage.success('Device added')
 }
@@ -169,16 +184,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <!-- Filter Bar -->
     <el-card style="margin-bottom: 16px">
       <div class="toolbar">
         <div class="filters">
-          <el-input
-            v-model="searchText"
-            placeholder="Search device..."
-            clearable
-            style="width: 200px"
-          />
+          <el-input v-model="searchText" placeholder="Search device..." clearable style="width: 200px" />
           <el-select v-model="filterGroup" style="width: 140px">
             <el-option label="All Groups" value="ALL" />
             <el-option label="Lab-A" value="Lab-A" />
@@ -197,7 +206,6 @@ onBeforeUnmount(() => {
       </div>
     </el-card>
 
-    <!-- Left Table + Right Detail Panel -->
     <el-row :gutter="16">
       <el-col :span="13">
         <el-card header="Device List">
@@ -222,32 +230,21 @@ onBeforeUnmount(() => {
 
       <el-col :span="11">
         <el-card v-if="selectedDevice" :header="`Device Detail — ${selectedDevice.name}`">
-          <!-- Device Shadow -->
           <el-descriptions title="Device Shadow" :column="1" border size="small">
-            <el-descriptions-item label="deviceKey">
-              {{ selectedDevice.deviceKey }}
-            </el-descriptions-item>
-            <el-descriptions-item label="Temperature">
-              {{ selectedDevice.shadow.temp }}
-            </el-descriptions-item>
-            <el-descriptions-item label="Humidity">
-              {{ selectedDevice.shadow.humidity }}
-            </el-descriptions-item>
-            <el-descriptions-item label="Last Seen">
-              {{ selectedDevice.shadow.lastSeen }}
-            </el-descriptions-item>
+            <el-descriptions-item label="deviceKey">{{ selectedDevice.deviceKey }}</el-descriptions-item>
+            <el-descriptions-item label="Temperature">{{ selectedDevice.shadow.temp }}</el-descriptions-item>
+            <el-descriptions-item label="Humidity">{{ selectedDevice.shadow.humidity }}</el-descriptions-item>
+            <el-descriptions-item label="Last Seen">{{ selectedDevice.shadow.lastSeen }}</el-descriptions-item>
           </el-descriptions>
 
-          <!-- Send Command (hidden for Viewer) -->
           <div v-if="canEdit" style="margin-top: 16px">
             <div class="section-title">Send Command</div>
             <div class="command-row">
-              <el-input v-model="commandText" placeholder="e.g. reboot, set_temp:25" />
+              <el-input v-model="commandText" placeholder='{"fan": "ON"}' />
               <el-button type="warning" @click="handleSendCommand">Send</el-button>
             </div>
           </div>
 
-          <!-- History Chart -->
           <div style="margin-top: 16px">
             <div class="section-title">History Chart</div>
             <div ref="historyChartRef" style="width: 100%; height: 200px"></div>
@@ -256,20 +253,19 @@ onBeforeUnmount(() => {
       </el-col>
     </el-row>
 
-    <!-- Add Device Dialog -->
     <el-dialog v-model="showAddDialog" title="Add Device" width="420px">
       <el-form label-position="top">
-        <el-form-item label="Device Name">
-          <el-input v-model="newDevice.name" placeholder="Temp-Sensor-03" />
+        <el-form-item label="Product ID">
+          <el-input-number v-model="newDevice.productId" :min="1" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="deviceKey">
-          <el-input v-model="newDevice.deviceKey" placeholder="KEY-LABA-003" />
-        </el-form-item>
-        <el-form-item label="Group">
-          <el-select v-model="newDevice.group" style="width: 100%">
-            <el-option label="Lab-A" value="Lab-A" />
-            <el-option label="Lab-B" value="Lab-B" />
+        <el-form-item label="Group ID">
+          <el-select v-model="newDevice.groupId" style="width: 100%">
+            <el-option label="Lab-A (ID: 1)" :value="1" />
+            <el-option label="Lab-B (ID: 2)" :value="2" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="Device Name">
+          <el-input v-model="newDevice.deviceName" placeholder="Room 101 Sensor" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -281,23 +277,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-.filters {
-  display: flex;
-  gap: 10px;
-}
-.section-title {
-  font-weight: 600;
-  font-size: 14px;
-  margin-bottom: 8px;
-}
-.command-row {
-  display: flex;
-  gap: 8px;
-}
+.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.filters { display: flex; gap: 10px; }
+.section-title { font-weight: 600; font-size: 14px; margin-bottom: 8px; }
+.command-row { display: flex; gap: 8px; }
 </style>

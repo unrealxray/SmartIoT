@@ -1,27 +1,26 @@
 <script setup>
 import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import request, { USE_MOCK } from '../api/request'
+import request, { USE_MOCK, isOkCode } from '../api/request'
 
-const currentRole = localStorage.getItem('role') || 'Admin'
-const isAdmin = currentRole === 'Admin'
+const currentRole = localStorage.getItem('role') || 'ADMIN'
+const isAdmin = currentRole === 'ADMIN'
 const activeTab = ref('users')
 
-// Mock users (HLD M01: GET/POST /api/users)
+// Dummy users for mock mode (HLD M01: GET/POST /api/users)
 const users = ref([
-  { id: 1, username: 'meret', email: 'unrealxray@gmail.com', role: 'Admin', group: 'All' },
-  { id: 2, username: 'akmuhammet', email: 'akmuhammetorazmuhammedow005@gmail.com', role: 'Operator', group: 'Lab-A' },
-  { id: 3, username: 'guest', email: 'guest@smartiot.edu', role: 'Viewer', group: 'Lab-A' },
+  { id: 1, username: 'admin', email: 'admin@smartiot.edu', role: 'ADMIN', group: 'All' },
+  { id: 2, username: 'operator', email: 'operator@smartiot.edu', role: 'OPERATOR', group: 'Lab-A' },
+  { id: 3, username: 'viewer', email: 'viewer@smartiot.edu', role: 'VIEWER', group: 'Lab-A' },
 ])
 
-// Mock device groups (HLD M02: GET/POST /api/groups)
 const groups = ref([
   { id: 1, name: 'Lab-A', deviceCount: 14, description: 'Temperature monitoring room' },
   { id: 2, name: 'Lab-B', deviceCount: 10, description: 'Humidity test area' },
 ])
 
 const showUserDialog = ref(false)
-const newUser = ref({ username: '', email: '', role: 'Operator', group: 'Lab-A' })
+const newUser = ref({ username: '', email: '', role: 'OPERATOR', group: 'Lab-A' })
 
 async function handleAddUser() {
   if (!newUser.value.username || !newUser.value.email) {
@@ -31,16 +30,20 @@ async function handleAddUser() {
 
   if (!USE_MOCK) {
     const res = await request.post('/users', newUser.value)
-    if (res.code !== 200) return
+    if (!isOkCode(res.code)) return
   }
 
   users.value.push({ id: Date.now(), ...newUser.value })
-  newUser.value = { username: '', email: '', role: 'Operator', group: 'Lab-A' }
+  newUser.value = { username: '', email: '', role: 'OPERATOR', group: 'Lab-A' }
   showUserDialog.value = false
   ElMessage.success('User created')
 }
 
-function handleRoleChange(row) {
+async function handleRoleChange(row) {
+  if (!USE_MOCK) {
+    const res = await request.patch(`/users/${row.id}/role`, { role: row.role })
+    if (!isOkCode(res.code)) return
+  }
   ElMessage.success(`Updated ${row.username} role to ${row.role}`)
 }
 
@@ -55,6 +58,11 @@ async function handleDeleteUser(row) {
     return
   }
 
+  if (!USE_MOCK) {
+    const res = await request.delete(`/users/${row.id}`)
+    if (!isOkCode(res.code)) return
+  }
+
   users.value = users.value.filter((u) => u.id !== row.id)
   ElMessage.success('User deleted')
 }
@@ -62,7 +70,6 @@ async function handleDeleteUser(row) {
 
 <template>
   <div>
-    <!-- Non-admin users see access warning -->
     <el-alert
       v-if="!isAdmin"
       title="Admin Only — You do not have permission to manage users and groups."
@@ -87,16 +94,15 @@ async function handleDeleteUser(row) {
         </el-button>
       </div>
 
-      <!-- Users Table -->
       <el-table v-if="activeTab === 'users'" :data="users" style="width: 100%">
         <el-table-column prop="username" label="Username" />
         <el-table-column prop="email" label="Email" />
         <el-table-column label="Role" width="160">
           <template #default="{ row }">
             <el-select v-model="row.role" size="small" @change="handleRoleChange(row)">
-              <el-option label="Admin" value="Admin" />
-              <el-option label="Operator" value="Operator" />
-              <el-option label="Viewer" value="Viewer" />
+              <el-option label="ADMIN" value="ADMIN" />
+              <el-option label="OPERATOR" value="OPERATOR" />
+              <el-option label="VIEWER" value="VIEWER" />
             </el-select>
           </template>
         </el-table-column>
@@ -110,7 +116,6 @@ async function handleDeleteUser(row) {
         </el-table-column>
       </el-table>
 
-      <!-- Device Groups Table -->
       <el-table v-else :data="groups" style="width: 100%">
         <el-table-column prop="name" label="Group Name" />
         <el-table-column prop="deviceCount" label="Devices" width="120" />
@@ -118,7 +123,6 @@ async function handleDeleteUser(row) {
       </el-table>
     </el-card>
 
-    <!-- Add User Dialog -->
     <el-dialog v-model="showUserDialog" title="Add User" width="420px">
       <el-form label-position="top">
         <el-form-item label="Username">
@@ -129,9 +133,9 @@ async function handleDeleteUser(row) {
         </el-form-item>
         <el-form-item label="Role">
           <el-select v-model="newUser.role" style="width: 100%">
-            <el-option label="Admin" value="Admin" />
-            <el-option label="Operator" value="Operator" />
-            <el-option label="Viewer" value="Viewer" />
+            <el-option label="ADMIN" value="ADMIN" />
+            <el-option label="OPERATOR" value="OPERATOR" />
+            <el-option label="VIEWER" value="VIEWER" />
           </el-select>
         </el-form-item>
         <el-form-item label="Device Group">

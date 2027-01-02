@@ -6,7 +6,7 @@ const route = useRoute()
 const router = useRouter()
 
 // Read user role saved at login (fallback to Admin for now)
-const role = localStorage.getItem('role') || 'Admin'
+const role = localStorage.getItem('role') || 'ADMIN'
 
 function handleLogout() {
   localStorage.removeItem('token')
