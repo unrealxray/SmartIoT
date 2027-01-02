@@ -1,86 +1,99 @@
-SmartIoT Device Management Platform
+# SmartIoT Device Management Platform
+
 SmartIoT is a software-simulated IoT device management platform built for the Software System Design and Development Practice course at Northeastern University (Group 39). It uses MQTTX to simulate virtual sensors, EMQX as the MQTT broker, Spring Boot 3 for the backend, Vue 3 for the web console, and a hybrid storage layer (MySQL 8, TDengine, and Redis).
 
-Key Features
-Device Authentication and Shadow: Per-device deviceKey and deviceSecret login, online/offline status tracking, and Device Shadow JSON snapshots.
-Telemetry Ingestion and Deduplication: QoS 1 MQTT telemetry parsing on topic iot/{productKey}/{deviceKey}/telemetry with duplicate filtering via (device_id + ts + content_hash).
-Alarm Engine: Rule evaluation with N consecutive breach checks and a silence_seconds quiet window to avoid false alerts.
-Remote Commands: Asynchronous command dispatch (PENDING to ACKED or TIMEOUT) over MQTT.
-RBAC Security: JWT login and role-based access control (ADMIN, OPERATOR, VIEWER) with group isolation and secret masking in logs.
-Project Structure
-TEXT
-复制
+## Current Status
+
+- Stage 1 (`SRS V1.0`), Stage 2 (`HLD V1.0`), and Stage 3 (`LLD V1.0`) documents are completed in `docs/`.
+- `frontend/` has all 5 Vue 3 pages (Login, Dashboard, Devices & Commands, Alarms & Rules, Users & Groups). It currently runs in mock mode (`USE_MOCK = true` in `frontend/src/api/request.js`).
+- `backend/` currently contains the Spring Boot 3.3.6 starter (`GET /api/health` on port `8080`). MySQL, MyBatis-Plus, JWT/RBAC, EMQX, TDengine, and Redis integration are in progress.
+- `database/mqttx-test-payloads.json` and `docs/testing/test-cases.md` define the QA fixtures and test matrix. Live execution against the full backend is still pending (`BLOCKED`).
+
+## Key Features (Design Scope)
+
+- **Device Authentication and Shadow**: Per-device `deviceKey` and `deviceSecret` login, online/offline status tracking, and Device Shadow JSON snapshots.
+- **Telemetry Ingestion and Deduplication**: QoS 1 MQTT telemetry parsing on `iot/{productKey}/{deviceKey}/telemetry` with deduplication by `(deviceId, ts)`.
+- **Alarm Engine**: Rule evaluation (`GT`, `GTE`, `LT`, `LTE`, `EQ`) with `repeatCount` consecutive breach checks and a `quietPeriodSeconds` silence window.
+- **Remote Commands**: Asynchronous command dispatch (`PENDING` to `ACKED` or `TIMEOUT`) over MQTT.
+- **RBAC Security**: JWT login and role-based access control (`ADMIN`, `OPERATOR`, `VIEWER`) with group isolation and secret masking in logs.
+
+## Project Structure
+
+```text
 SmartIoT/
-  frontend/    Vue 3 + Element Plus + ECharts web console
-  backend/     Java 17 + Spring Boot 3 + MyBatis-Plus API server
-  database/    MySQL 8 DDL, TDengine init scripts, mqttx-test-payloads.json
-  docs/        SRS V1.0, HLD V1.0, LLD V1.0, Project Development Report V1.0
-Prerequisites
-JDK 17 (Temurin 17 recommended)
-Maven 3.9+ (or bundled IntelliJ IDEA Maven)
-MySQL 8.0 and MySQL Workbench 8
-TDengine (time-series database for telemetry history)
-Redis (cache for online status, device shadow, and alarm debounce TTL)
-EMQX (MQTT broker)
-Node.js 18+ and npm
-MQTTX Desktop (v1.13.3 or newer)
-Step-by-Step Quick Start
-1. Start MySQL 8 and Initialize the Database
-Ensure the MySQL 8 service is running in the background.
-Open MySQL Workbench and connect to your local server.
-Run the DDL scripts in the database/ folder to create the smart_iot database and tables (sys_user, device_group, product, device, alarm_rule, alarm_record, command_log).
-Verify your database username and password in backend/src/main/resources/application.yml.
-2. Start EMQX, TDengine, and Redis
-Start Redis on the default port (6379).
-Start TDengine so telemetry history and chart queries work properly.
-Start the EMQX broker (default MQTT port 1883, dashboard port 18083).
-Configure EMQX HTTP authentication to point to the Spring Boot backend auth endpoint if enabled in your local application.yml.
-3. Run the Spring Boot Backend
-Open the backend/ folder in IntelliJ IDEA (with JDK 17 selected).
-Wait for Maven to resolve dependencies from pom.xml.
-Update backend/src/main/resources/application.yml with your local MySQL, Redis, TDengine, and EMQX connection settings.
-Run the main @SpringBootApplication class (or run mvn spring-boot:run inside backend/).
-Verify the API responds on http://localhost:8080.
-4. Run the Vue 3 Frontend
-Open a terminal inside the frontend/ directory.
-Install dependencies:
-BASH
-复制
+  frontend/                Vue 3 + Element Plus + Axios + ECharts web console
+  backend/                 Java 17 + Spring Boot 3.3.6 API server
+  database/                MQTTX test fixtures (SQL DDL scripts in progress)
+  docs/
+    SRS V1.0.docx          Stage 1 Software Requirements Specification
+    HLD V1.0.docx          Stage 2 High-Level Design
+    LLD V1.0.docx          Stage 3 Low-Level Design
+    srs-parts/             SRS draft sections and diagrams
+    hld-parts/             HLD draft sections and architecture diagrams
+    lld-parts/             LLD draft sections, sequence diagrams, class diagram
+    dev-report-parts/      Stage 4 Project Development Report draft (Template 04)
+    testing/               Test-case matrix and real evidence screenshots folder
+  tools/
+    qa-local/              Local-only MQTT/HTTP simulator for dry-run QA practice
+```
+
+## Prerequisites
+
+- JDK 17 (Temurin 17 recommended)
+- Maven 3.9+ (or IntelliJ IDEA bundled Maven)
+- MySQL 8.0 and MySQL Workbench 8
+- Node.js 18+ and npm
+- MQTTX Desktop (v1.13.3 or newer)
+- Planned for full runtime: EMQX (MQTT broker), TDengine (time-series storage), Redis (cache and debounce)
+
+## Quick Start
+
+### 1. Run the Spring Boot Backend (current starter)
+
+Open `backend/` in IntelliJ IDEA with JDK 17 selected, let Maven load `pom.xml`, and run `SmartIoTApplication` (or run `mvn spring-boot:run` inside `backend/`). Check the health endpoint:
+
+```bash
+curl http://localhost:8080/api/health
+```
+
+### 2. Run the Vue 3 Frontend (mock mode)
+
+```bash
+cd frontend
 npm install
-Start the development server:
-BASH
-复制
 npm run dev
-Open the local URL shown in the terminal (typically http://localhost:5173) in Chrome or Edge.
-5. Simulate Devices with MQTTX
-Open MQTTX Desktop and create a new connection:
-Host: mqtt://127.0.0.1
-Port: 1883
-Username: device deviceKey (registered in the web console)
-Password: device deviceSecret
-Publish telemetry with QoS 1 to:
-TEXT
-复制
+```
+
+Open the local URL printed by Vite (typically `http://localhost:5173`). While `USE_MOCK = true` in `frontend/src/api/request.js`, use these demo-only accounts:
+
+| Role | Username | Password | Access Scope |
+|---|---|---|---|
+| `ADMIN` | `admin` | `123456` | Full access to users, groups, products, devices, and alarms |
+| `OPERATOR` | `operator` | `123456` | Device management, commands, alarm rules, and alarm handling |
+| `VIEWER` | `viewer` | `123456` | Read-only access to dashboard, devices, charts, and alarm history |
+
+Do not reuse these demo passwords for real deployments.
+
+### 3. Simulate Devices with MQTTX
+
+For MQTT tests against a running broker (EMQX on port `1883`, or the local QA dry-run simulator described in [`tools/qa-local/README.md`](tools/qa-local/README.md)), publish QoS 1 messages to:
+
+```text
 iot/{productKey}/{deviceKey}/telemetry
-Use the sample payloads from database/mqttx-test-payloads.json:
-Normal telemetry: {"deviceId":"dev-001","ts":1766505600000,"temp":24.5,"humidity":45.0}
-Duplicate telemetry: send the exact same JSON twice to verify 0 extra DB rows
-Broken JSON: send malformed JSON to verify safe error logging without crashing
-High temperature: {"deviceId":"dev-001","ts":1766505660000,"temp":35.8,"humidity":42.0}
-Subscribe to iot/{productKey}/{deviceKey}/command to receive remote commands and reply on iot/{productKey}/{deviceKey}/command/ack.
-Test Accounts
-Replace the placeholder passwords below with the seeded passwords from your local database/ init script before final submission:
+```
 
-Role	Username	Password	Access Scope
-ADMIN	admin	[SET_IN_SEED_SQL]	Full access to users, groups, products, devices, and alarms
-OPERATOR	operator	[SET_IN_SEED_SQL]	Assigned groups, device commands, alarm rules, and alarm handling
-VIEWER	viewer	[SET_IN_SEED_SQL]	Read-only access to assigned devices, charts, and alarm history
-Git Workflow
-The main branch is protected. Create a feature or docs branch (for example docs/dev-report), commit your changes, push to GitHub, and open a Pull Request for review (1 approval required).
+Sample payloads are stored in [`database/mqttx-test-payloads.json`](database/mqttx-test-payloads.json), and the full test matrix is in [`docs/testing/test-cases.md`](docs/testing/test-cases.md). Subscribe to `iot/{productKey}/{deviceKey}/command` to receive remote commands and reply on `iot/{productKey}/{deviceKey}/command/ack`.
 
-Team (Group 39)
-Meret (20258530): Team Lead, architecture, MySQL 8, Spring Boot 3 backend, integration
-Akmuhammet (20258531): UI wireframes, architecture/sequence diagrams, Vue 3 frontend
-Ahmet (20258536): Data dictionary, NFRs, error codes, QA and MQTTX testing
-Hanjar (20258549): SRS/HLD/LLD introductions, risk table, README, Project Development Report V1.0
-Selim (20258534): UI prototype descriptions, PPT presentation, and demo video
+## Git Workflow
+
+The `main` branch is protected. Create a feature or docs branch (for example `docs/dev-report`), commit your changes, push to GitHub, and open a Pull Request for review (1 approval required).
+
+## Team (Group 39)
+
+| Member | Student ID | Role and Main Contributions |
+|---|---|---|
+| Meret | 20258530 | Team Lead, architecture, MySQL 8, Spring Boot 3 backend, integration |
+| Akmuhammet | 20258531 | UI wireframes, architecture and sequence diagrams, Vue 3 frontend |
+| Ahmet | 20258536 | Data dictionary, NFRs, error codes, MQTTX fixtures, QA test matrix |
+| Hanjar | 20258549 | SRS/HLD/LLD introductions, risk table, README, Development Report support |
+| Selim | 20258534 | UI prototype descriptions, PPT presentation, demo video |
