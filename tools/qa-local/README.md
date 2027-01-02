@@ -16,6 +16,9 @@ Endpoints:
 
 - HTTP API: `http://127.0.0.1:18080`
 - MQTT broker: `mqtt://127.0.0.1:18883`
+- Login: `POST /api/auth/login`
+- Device telemetry: `GET /api/devices/{id}/telemetry?range=24h&agg=avg`
+- Device commands: `POST` and `GET /api/devices/{id}/commands`
 - MQTT username: `key-001`
 - MQTT password: `secret-local`
 - Operator login: `operator` / `operator-local`

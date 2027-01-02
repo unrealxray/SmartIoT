@@ -4,6 +4,9 @@ const { spawn } = require('child_process');
 const HTTP = 'http://127.0.0.1:18080';
 const MQTT_HOST = '127.0.0.1';
 const MQTT_PORT = 18883;
+const DEVICE_ID = 'dev-001';
+const TOPIC = 'iot/prod-001/key-001/telemetry';
+const ADMIN = { 'x-local-admin': 'local-qa-only' };
 
 function utf(value) {
   const data = Buffer.from(value);
@@ -54,10 +57,8 @@ function connectMqtt(username, password) {
 
 function publish(socket, topic, payload, packetId) {
   return new Promise((resolve, reject) => {
-    const topicData = utf(topic);
-    const payloadData = Buffer.from(payload);
-    const id = Buffer.from([packetId >> 8, packetId & 255]);
-    socket.write(packet(0x32, Buffer.concat([topicData, id, payloadData])));
+    const body = Buffer.concat([utf(topic), Buffer.from([packetId >> 8, packetId & 255]), Buffer.from(payload)]);
+    socket.write(packet(0x32, body));
     const timer = setTimeout(() => reject(new Error('MQTT PUBACK timeout')), 3000);
     const onData = (chunk) => {
       if (chunk[0] === 0x40) {
@@ -78,6 +79,19 @@ async function api(path, options = {}) {
   return { status: response.status, body: await response.json() };
 }
 
+async function login(username, password) {
+  const result = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+  return result.body.data.accessToken;
+}
+
+async function setAlarmRule(token) {
+  return api('/api/alarm-rules', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ field: 'temp', operator: 'GTE', threshold: 30, repeatCount: 3, quietPeriodSeconds: 300 }),
+  });
+}
+
 async function waitForHealth() {
   for (let attempt = 0; attempt < 30; attempt += 1) {
     try {
@@ -89,69 +103,98 @@ async function waitForHealth() {
   throw new Error('Local simulator did not start');
 }
 
+async function runAlarmCase(caseId, messages, expectedAlarmCount) {
+  await api('/api/test/reset', { method: 'POST', headers: ADMIN });
+  const token = await login('operator', 'operator-local');
+  await setAlarmRule(token);
+  const mqtt = await connectMqtt('key-001', 'secret-local');
+  if (!mqtt.socket) throw new Error('Valid MQTT connection was rejected');
+  for (const [index, payload] of messages.entries()) await publish(mqtt.socket, TOPIC, payload, index + 1);
+  mqtt.socket.end();
+  const marked = await api('/api/test/mark-alarm-case', {
+    method: 'POST',
+    headers: ADMIN,
+    body: JSON.stringify({ caseId, expectedAlarmCount }),
+  });
+  return marked.body.data;
+}
+
 async function main() {
   const child = spawn(process.execPath, [require.resolve('./server.js')], { stdio: ['ignore', 'pipe', 'inherit'] });
   child.stdout.on('data', (data) => process.stdout.write(data));
   try {
     await waitForHealth();
-    await api('/api/test/reset', { method: 'POST', headers: { 'x-local-admin': 'local-qa-only' } });
 
-    const operatorLogin = await api('/api/auth/token', { method: 'POST', body: JSON.stringify({ username: 'operator', password: 'operator-local' }) });
-    const viewerLogin = await api('/api/auth/token', { method: 'POST', body: JSON.stringify({ username: 'viewer', password: 'viewer-local' }) });
-    const operator = operatorLogin.body.data.accessToken;
-    const viewer = viewerLogin.body.data.accessToken;
+    await api('/api/test/reset', { method: 'POST', headers: ADMIN });
+    const operator = await login('operator', 'operator-local');
+    const viewer = await login('viewer', 'viewer-local');
     const auth = { Authorization: `Bearer ${operator}` };
-
     const viewerRule = await api('/api/alarm-rules', { method: 'POST', headers: { Authorization: `Bearer ${viewer}` }, body: JSON.stringify({ field: 'temp' }) });
-    const operatorRule = await api('/api/alarm-rules', { method: 'POST', headers: auth, body: JSON.stringify({ field: 'temp', operator: 'GTE', threshold: 30, consecutiveCountN: 3, quietPeriodSeconds: 300 }) });
+    const operatorRule = await setAlarmRule(operator);
 
     const wrongSecret = await connectMqtt('key-001', 'wrong-secret');
     const mqtt = await connectMqtt('key-001', 'secret-local');
     if (!mqtt.socket) throw new Error('Valid MQTT connection was rejected');
-    const topic = 'iot/prod-001/key-001/telemetry';
     const normal = '{"deviceId":"dev-001","ts":1766505600000,"temp":24.5,"humidity":45.0}';
-    await publish(mqtt.socket, topic, normal, 1);
-    await publish(mqtt.socket, topic, normal, 2);
-    await publish(mqtt.socket, topic, '{"deviceId":"dev-001","ts":1766505600000,"temp":24.5,"humidity":45.0', 3);
-
-    await publish(mqtt.socket, topic, '{"deviceId":"dev-001","ts":1766505660000,"temp":35.8,"humidity":42.0}', 4);
-    await publish(mqtt.socket, topic, '{"deviceId":"dev-001","ts":1766505720000,"temp":24.7,"humidity":44.0}', 5);
-    const case1 = await api('/api/test/mark-alarm-case', { method: 'POST', headers: { 'x-local-admin': 'local-qa-only' }, body: JSON.stringify({ caseId: 'TC-ALARM-001', expectedAlarmCount: 0 }) });
-
-    await publish(mqtt.socket, topic, '{"deviceId":"dev-001","ts":1766505780000,"temp":35.8,"humidity":42.0}', 6);
-    await publish(mqtt.socket, topic, '{"deviceId":"dev-001","ts":1766505840000,"temp":36.2,"humidity":41.0}', 7);
-    await publish(mqtt.socket, topic, '{"deviceId":"dev-001","ts":1766505900000,"temp":35.9,"humidity":40.0}', 8);
-    const case2 = await api('/api/test/mark-alarm-case', { method: 'POST', headers: { 'x-local-admin': 'local-qa-only' }, body: JSON.stringify({ caseId: 'TC-ALARM-002', expectedAlarmCount: 1 }) });
-
-    await publish(mqtt.socket, topic, '{"deviceId":"dev-001","ts":1766505960000,"temp":35.8,"humidity":42.0}', 9);
-    await publish(mqtt.socket, topic, '{"deviceId":"dev-001","ts":1766506020000,"temp":36.2,"humidity":41.0}', 10);
-    await publish(mqtt.socket, topic, '{"deviceId":"dev-001","ts":1766506080000,"temp":35.9,"humidity":40.0}', 11);
-    await publish(mqtt.socket, topic, '{"deviceId":"dev-001","ts":1766506140000,"temp":35.7,"humidity":40.0}', 12);
-    await publish(mqtt.socket, topic, '{"deviceId":"dev-001","ts":1766506200000,"temp":36.1,"humidity":39.0}', 13);
-    await publish(mqtt.socket, topic, '{"deviceId":"dev-001","ts":1766506260000,"temp":35.6,"humidity":39.0}', 14);
-    const case3 = await api('/api/test/mark-alarm-case', { method: 'POST', headers: { 'x-local-admin': 'local-qa-only' }, body: JSON.stringify({ caseId: 'TC-ALARM-003', expectedAlarmCount: 1 }) });
+    await publish(mqtt.socket, TOPIC, normal, 1);
+    await publish(mqtt.socket, TOPIC, normal, 2);
+    await publish(mqtt.socket, TOPIC, '{"deviceId":"dev-001","ts":1766505600000,"temp":24.5,"humidity":45.0', 3);
     mqtt.socket.end();
 
-    const telemetry = await api('/api/telemetry/summary', { headers: auth });
-    const alarms = await api('/api/alarms', { headers: auth });
-    const command = await api('/api/commands', { method: 'POST', headers: auth, body: JSON.stringify({ deviceId: 'dev-001', command: 'RESTART' }) });
+    const telemetry = await api(`/api/devices/${DEVICE_ID}/telemetry?range=24h&agg=avg`, { headers: auth });
+    const transportMetrics = await api('/api/metrics', { headers: auth });
+
+    const case1 = await runAlarmCase('TC-ALARM-001', [
+      '{"deviceId":"dev-001","ts":1766505660000,"temp":35.8,"humidity":42.0}',
+      '{"deviceId":"dev-001","ts":1766505720000,"temp":24.7,"humidity":44.0}',
+    ], 0);
+    const case2 = await runAlarmCase('TC-ALARM-002', [
+      '{"deviceId":"dev-001","ts":1766505780000,"temp":35.8,"humidity":42.0}',
+      '{"deviceId":"dev-001","ts":1766505840000,"temp":36.2,"humidity":41.0}',
+      '{"deviceId":"dev-001","ts":1766505900000,"temp":35.9,"humidity":40.0}',
+    ], 1);
+    const case3 = await runAlarmCase('TC-ALARM-003', [
+      '{"deviceId":"dev-001","ts":1766505960000,"temp":35.8,"humidity":42.0}',
+      '{"deviceId":"dev-001","ts":1766506020000,"temp":36.2,"humidity":41.0}',
+      '{"deviceId":"dev-001","ts":1766506080000,"temp":35.9,"humidity":40.0}',
+      '{"deviceId":"dev-001","ts":1766506140000,"temp":35.7,"humidity":40.0}',
+      '{"deviceId":"dev-001","ts":1766506200000,"temp":36.1,"humidity":39.0}',
+      '{"deviceId":"dev-001","ts":1766506260000,"temp":35.6,"humidity":39.0}',
+    ], 1);
+
+    await api('/api/test/reset', { method: 'POST', headers: ADMIN });
+    const commandToken = await login('operator', 'operator-local');
+    const command = await api(`/api/devices/${DEVICE_ID}/commands`, { method: 'POST', headers: { Authorization: `Bearer ${commandToken}` }, body: JSON.stringify({ command: 'RESTART' }) });
     await new Promise((resolve) => setTimeout(resolve, 3200));
-    const timeout = await api(`/api/commands/${command.body.data.id}`, { headers: auth });
-    const metrics = await api('/api/metrics', { headers: auth });
+    const commandList = await api(`/api/devices/${DEVICE_ID}/commands`, { headers: { Authorization: `Bearer ${commandToken}` } });
+    const commandStatus = commandList.body.data.find((item) => item.id === command.body.data.id)?.status;
+
+    const alarmResults = [case1, case2, case3];
+    const alarmMatched = alarmResults.filter((item) => item.expected === item.actual).length;
     console.log(JSON.stringify({
       label: 'LOCAL SIMULATION ONLY',
+      contract: {
+        loginEndpoint: '/api/auth/login',
+        telemetryEndpoint: `/api/devices/${DEVICE_ID}/telemetry?range=24h&agg=avg`,
+        commandEndpoint: `/api/devices/${DEVICE_ID}/commands`,
+        alarmFields: ['operator', 'repeatCount', 'quietPeriodSeconds'],
+        activeAlarmStatus: 'ACTIVE',
+      },
       cases: {
         wrongDeviceSecretRejected: wrongSecret.code === 4,
         viewer403: viewerRule.status === 403,
         operatorAlarmRuleCreated: operatorRule.status === 201,
-        alarmCase1: case1.body.data,
-        alarmCase2: case2.body.data,
-        alarmCase3: case3.body.data,
-        commandTimeout: timeout.body.data.status === 'TIMEOUT',
+        alarmCase1: case1,
+        alarmCase2: case2,
+        alarmCase3: case3,
+        commandTimeout: commandStatus === 'TIMEOUT',
       },
       telemetry: telemetry.body.data,
-      alarms: alarms.body.data,
-      metrics: metrics.body.data,
+      metrics: {
+        access: transportMetrics.body.data.access,
+        deduplication: transportMetrics.body.data.deduplication,
+        alarmPrecision: { percent: (alarmMatched / alarmResults.length) * 100, matched: alarmMatched, total: alarmResults.length, assertions: alarmResults },
+      },
     }, null, 2));
   } finally {
     child.kill();

@@ -122,6 +122,17 @@ function reset() {
   state = freshState();
 }
 
+function evaluateOperator(value, operator, threshold) {
+  switch (operator) {
+    case 'GT': return value > threshold;
+    case 'GTE': return value >= threshold;
+    case 'LT': return value < threshold;
+    case 'LTE': return value <= threshold;
+    case 'EQ': return value === threshold;
+    default: return false;
+  }
+}
+
 function processTelemetry(topic, rawPayload) {
   if (topic !== 'iot/prod-001/key-001/telemetry') return { accepted: false, reason: 'topic-not-under-test' };
   let payload;
@@ -136,7 +147,7 @@ function processTelemetry(topic, rawPayload) {
     return { accepted: false, reason: 'invalid-schema' };
   }
 
-  const dedupKey = crypto.createHash('sha256').update(`${topic}|${rawPayload}`).digest('hex');
+  const dedupKey = `${payload.deviceId}|${payload.ts}`;
   if (state.seenTelemetry.has(dedupKey)) {
     state.duplicateDeliveries += 1;
     state.duplicatesSuppressed += 1;
@@ -147,17 +158,15 @@ function processTelemetry(topic, rawPayload) {
 
   if (!state.alarmRule) return { accepted: true, alarmCreated: false };
   const rule = state.alarmRule;
-  const breached = payload[rule.field] >= rule.threshold;
+  const breached = evaluateOperator(payload[rule.field], rule.operator, rule.threshold);
   state.consecutiveBreaches = breached ? state.consecutiveBreaches + 1 : 0;
-  if (!breached || state.consecutiveBreaches < rule.consecutiveCountN) {
+  if (!breached || state.consecutiveBreaches < rule.repeatCount) {
     return { accepted: true, alarmCreated: false };
   }
 
   const quietMs = rule.quietPeriodSeconds * 1000;
   const quiet = state.lastAlarmTs !== null && payload.ts - state.lastAlarmTs < quietMs;
   if (quiet) {
-    // Repeated breaches keep the device inside the silence window.
-    state.lastAlarmTs = payload.ts;
     return { accepted: true, alarmCreated: false, mutedByQuietPeriod: true };
   }
 
@@ -167,7 +176,7 @@ function processTelemetry(topic, rawPayload) {
     field: rule.field,
     threshold: rule.threshold,
     triggeredAt: payload.ts,
-    status: 'OPEN',
+    status: 'ACTIVE',
   });
   state.lastAlarmTs = payload.ts;
   return { accepted: true, alarmCreated: true };
@@ -338,7 +347,7 @@ const httpServer = http.createServer(async (req, res) => {
       reset();
       return json(res, 200, envelope(200, 'Test state reset', { mode: 'LOCAL SIMULATION ONLY' }));
     }
-    if (req.method === 'POST' && path === '/api/auth/token') {
+    if (req.method === 'POST' && path === '/api/auth/login') {
       const body = parseJsonBody(await readBody(req));
       const credentials = {
         operator: { password: 'operator-local', role: 'OPERATOR' },
@@ -350,9 +359,14 @@ const httpServer = http.createServer(async (req, res) => {
       tokens.set(token, { username: body.username, role: found.role });
       return json(res, 200, envelope(200, 'Token issued', { accessToken: token, role: found.role, mode: 'LOCAL SIMULATION ONLY' }));
     }
-    if (req.method === 'GET' && path === '/api/telemetry/summary') {
+    const telemetryMatch = path.match(/^\/api\/devices\/([^/]+)\/telemetry$/);
+    if (req.method === 'GET' && telemetryMatch) {
       if (!requireRole(req)) return json(res, 401, envelope(401, 'Unauthorized', null));
-      return json(res, 200, envelope(200, 'Telemetry summary', { count: state.telemetry.length, duplicatesSuppressed: state.duplicatesSuppressed, invalidJsonRejected: state.invalidJsonRejected }));
+      const deviceId = telemetryMatch[1];
+      const range = url.searchParams.get('range') || '24h';
+      const agg = url.searchParams.get('agg') || 'avg';
+      const points = state.telemetry.filter((item) => item.deviceId === deviceId);
+      return json(res, 200, envelope(200, 'Device telemetry', { deviceId, range, agg, count: points.length, points, duplicatesSuppressed: state.duplicatesSuppressed, invalidJsonRejected: state.invalidJsonRejected }));
     }
     if (req.method === 'GET' && path === '/api/alarms') {
       if (!requireRole(req)) return json(res, 401, envelope(401, 'Unauthorized', null));
@@ -365,26 +379,27 @@ const httpServer = http.createServer(async (req, res) => {
         field: body?.field || 'temp',
         operator: body?.operator || 'GTE',
         threshold: Number(body?.threshold ?? 30),
-        consecutiveCountN: Number(body?.consecutiveCountN ?? 3),
+        repeatCount: Number(body?.repeatCount ?? 3),
         quietPeriodSeconds: Number(body?.quietPeriodSeconds ?? 300),
       };
       return json(res, 201, envelope(201, 'Alarm rule created', state.alarmRule));
     }
-    if (req.method === 'POST' && path === '/api/commands') {
+    const commandsMatch = path.match(/^\/api\/devices\/([^/]+)\/commands$/);
+    if (req.method === 'POST' && commandsMatch) {
       if (!requireRole(req, 'OPERATOR')) return json(res, 403, envelope(403, 'Forbidden', null));
       const body = parseJsonBody(await readBody(req));
       const id = `cmd-${state.nextCommandId++}`;
-      const command = { id, deviceId: body?.deviceId || 'dev-001', command: body?.command || 'PING', status: 'PENDING', createdAt: new Date().toISOString() };
+      const command = { id, deviceId: commandsMatch[1], command: body?.command || 'PING', status: 'PENDING', createdAt: new Date().toISOString() };
       state.commands.set(id, command);
       return json(res, 202, envelope(202, 'Command accepted', command));
     }
-    const commandMatch = path.match(/^\/api\/commands\/([^/]+)$/);
-    if (req.method === 'GET' && commandMatch) {
+    if (req.method === 'GET' && commandsMatch) {
       if (!requireRole(req)) return json(res, 401, envelope(401, 'Unauthorized', null));
-      const command = state.commands.get(commandMatch[1]);
-      if (!command) return json(res, 404, envelope(404, 'Command not found', null));
-      if (command.status === 'PENDING' && Date.now() - Date.parse(command.createdAt) >= COMMAND_TIMEOUT_MS) command.status = 'TIMEOUT';
-      return json(res, 200, envelope(200, 'Command status', command));
+      const commands = [...state.commands.values()].filter((command) => command.deviceId === commandsMatch[1]);
+      for (const command of commands) {
+        if (command.status === 'PENDING' && Date.now() - Date.parse(command.createdAt) >= COMMAND_TIMEOUT_MS) command.status = 'TIMEOUT';
+      }
+      return json(res, 200, envelope(200, 'Device commands', commands));
     }
     if (req.method === 'POST' && path === '/api/test/mark-alarm-case') {
       if (!localAdmin(req)) return json(res, 403, envelope(403, 'Forbidden', null));

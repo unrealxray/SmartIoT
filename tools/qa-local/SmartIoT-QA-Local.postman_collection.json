@@ -7,6 +7,7 @@
   "variable": [
     { "key": "baseUrl", "value": "http://127.0.0.1:18080" },
     { "key": "localAdminToken", "value": "local-qa-only" },
+    { "key": "device_id", "value": "dev-001" },
     { "key": "access_token", "value": "" },
     { "key": "viewer_token", "value": "" },
     { "key": "command_id", "value": "" }
@@ -31,7 +32,7 @@
         "method": "POST",
         "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": { "mode": "raw", "raw": "{\n  \"username\": \"operator\",\n  \"password\": \"operator-local\"\n}" },
-        "url": "{{baseUrl}}/api/auth/token"
+        "url": "{{baseUrl}}/api/auth/login"
       }
     },
     {
@@ -41,7 +42,7 @@
         "method": "POST",
         "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": { "mode": "raw", "raw": "{\n  \"username\": \"viewer\",\n  \"password\": \"viewer-local\"\n}" },
-        "url": "{{baseUrl}}/api/auth/token"
+        "url": "{{baseUrl}}/api/auth/login"
       }
     },
     {
@@ -52,7 +53,7 @@
           { "key": "Authorization", "value": "Bearer {{viewer_token}}" },
           { "key": "Content-Type", "value": "application/json" }
         ],
-        "body": { "mode": "raw", "raw": "{\n  \"field\": \"temp\",\n  \"operator\": \"GTE\",\n  \"threshold\": 30,\n  \"consecutiveCountN\": 3,\n  \"quietPeriodSeconds\": 300\n}" },
+        "body": { "mode": "raw", "raw": "{\n  \"field\": \"temp\",\n  \"operator\": \"GTE\",\n  \"threshold\": 30,\n  \"repeatCount\": 3,\n  \"quietPeriodSeconds\": 300\n}" },
         "url": "{{baseUrl}}/api/alarm-rules"
       }
     },
@@ -64,20 +65,20 @@
           { "key": "Authorization", "value": "Bearer {{access_token}}" },
           { "key": "Content-Type", "value": "application/json" }
         ],
-        "body": { "mode": "raw", "raw": "{\n  \"field\": \"temp\",\n  \"operator\": \"GTE\",\n  \"threshold\": 30,\n  \"consecutiveCountN\": 3,\n  \"quietPeriodSeconds\": 300\n}" },
+        "body": { "mode": "raw", "raw": "{\n  \"field\": \"temp\",\n  \"operator\": \"GTE\",\n  \"threshold\": 30,\n  \"repeatCount\": 3,\n  \"quietPeriodSeconds\": 300\n}" },
         "url": "{{baseUrl}}/api/alarm-rules"
       }
     },
     {
-      "name": "Telemetry summary",
+      "name": "Device telemetry (24h average)",
       "request": {
         "method": "GET",
         "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
-        "url": "{{baseUrl}}/api/telemetry/summary"
+        "url": "{{baseUrl}}/api/devices/{{device_id}}/telemetry?range=24h&agg=avg"
       }
     },
     {
-      "name": "Create command without ACK",
+      "name": "Create device command without ACK",
       "event": [{ "listen": "test", "script": { "exec": ["pm.environment.set('command_id', pm.response.json().data.id);"] } }],
       "request": {
         "method": "POST",
@@ -85,16 +86,17 @@
           { "key": "Authorization", "value": "Bearer {{access_token}}" },
           { "key": "Content-Type", "value": "application/json" }
         ],
-        "body": { "mode": "raw", "raw": "{\n  \"deviceId\": \"dev-001\",\n  \"command\": \"RESTART\"\n}" },
-        "url": "{{baseUrl}}/api/commands"
+        "body": { "mode": "raw", "raw": "{\n  \"command\": \"RESTART\"\n}" },
+        "url": "{{baseUrl}}/api/devices/{{device_id}}/commands"
       }
     },
     {
       "name": "Command status - run after 3 seconds",
+      "event": [{ "listen": "test", "script": { "exec": ["const commands = pm.response.json().data;", "const command = commands.find(item => item.id === pm.environment.get('command_id'));", "pm.test('Command reaches TIMEOUT', () => pm.expect(command.status).to.eql('TIMEOUT'));" ] } }],
       "request": {
         "method": "GET",
         "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
-        "url": "{{baseUrl}}/api/commands/{{command_id}}"
+        "url": "{{baseUrl}}/api/devices/{{device_id}}/commands"
       }
     },
     {
