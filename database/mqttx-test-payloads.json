@@ -1,18 +1,125 @@
 [
   {
+    "testCaseId": "TC-MQTT-001",
     "testCase": "Normal telemetry",
-    "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505600000,\"temp\":24.5,\"humidity\":45.0}"
+    "topic": "iot/prod-001/key-001/telemetry",
+    "qos": 1,
+    "alarmRule": null,
+    "messages": [
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505600000,\"temp\":24.5,\"humidity\":45.0}"
+      }
+    ],
+    "expected": "One telemetry record is accepted and stored; no alarm is created."
   },
   {
-    "testCase": "Duplicate telemetry",
-    "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505600000,\"temp\":24.5,\"humidity\":45.0}"
+    "testCaseId": "TC-MQTT-002",
+    "testCase": "Duplicate telemetry delivered with QoS 1",
+    "topic": "iot/prod-001/key-001/telemetry",
+    "qos": 1,
+    "alarmRule": null,
+    "messages": [
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505600000,\"temp\":24.5,\"humidity\":45.0}"
+      },
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505600000,\"temp\":24.5,\"humidity\":45.0}"
+      }
+    ],
+    "expected": "The first message is stored and the second delivery is deduplicated; database count increases by one only."
   },
   {
+    "testCaseId": "TC-MQTT-003",
     "testCase": "Broken JSON",
-    "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505600000,\"temp\":24.5,\"humidity\":45.0"
+    "topic": "iot/prod-001/key-001/telemetry",
+    "qos": 1,
+    "alarmRule": null,
+    "messages": [
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505600000,\"temp\":24.5,\"humidity\":45.0"
+      }
+    ],
+    "expected": "The message is rejected and logged safely; no telemetry record is stored and the server remains healthy."
   },
   {
-    "testCase": "High temperature",
-    "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505660000,\"temp\":35.8,\"humidity\":42.0}"
+    "testCaseId": "TC-ALARM-001",
+    "testCase": "One threshold spike below N consecutive breaches",
+    "topic": "iot/prod-001/key-001/telemetry",
+    "qos": 1,
+    "alarmRule": {
+      "field": "temp",
+      "operator": "GTE",
+      "threshold": 30.0,
+      "repeatCount": 3,
+      "quietPeriodSeconds": 300
+    },
+    "messages": [
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505660000,\"temp\":35.8,\"humidity\":42.0}"
+      },
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505720000,\"temp\":24.7,\"humidity\":44.0}"
+      }
+    ],
+    "expected": "No alarm is created because only one reading breaches the threshold and the consecutive count is less than N=3."
+  },
+  {
+    "testCaseId": "TC-ALARM-002",
+    "testCase": "Three consecutive threshold spikes at or above N",
+    "topic": "iot/prod-001/key-001/telemetry",
+    "qos": 1,
+    "alarmRule": {
+      "field": "temp",
+      "operator": "GTE",
+      "threshold": 30.0,
+      "repeatCount": 3,
+      "quietPeriodSeconds": 300
+    },
+    "messages": [
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505780000,\"temp\":35.8,\"humidity\":42.0}"
+      },
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505840000,\"temp\":36.2,\"humidity\":41.0}"
+      },
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505900000,\"temp\":35.9,\"humidity\":40.0}"
+      }
+    ],
+    "expected": "Exactly one alarm is created after the third consecutive reading."
+  },
+  {
+    "testCaseId": "TC-ALARM-003",
+    "testCase": "Repeat inside the silence window",
+    "topic": "iot/prod-001/key-001/telemetry",
+    "qos": 1,
+    "alarmRule": {
+      "field": "temp",
+      "operator": "GTE",
+      "threshold": 30.0,
+      "repeatCount": 3,
+      "quietPeriodSeconds": 300
+    },
+    "messages": [
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766505960000,\"temp\":35.8,\"humidity\":42.0}"
+      },
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766506020000,\"temp\":36.2,\"humidity\":41.0}"
+      },
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766506080000,\"temp\":35.9,\"humidity\":40.0}"
+      },
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766506140000,\"temp\":35.7,\"humidity\":40.0}"
+      },
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766506200000,\"temp\":36.1,\"humidity\":39.0}"
+      },
+      {
+        "payload": "{\"deviceId\":\"dev-001\",\"ts\":1766506260000,\"temp\":35.6,\"humidity\":39.0}"
+      }
+    ],
+    "expected": "Only one alarm is created; the second three-reading breach is muted because it occurs within the 300-second silence window."
   }
 ]
